@@ -1,3 +1,5 @@
+from pathlib import Path
+
 import numpy as np
 import matplotlib
 matplotlib.use("Agg")
@@ -9,6 +11,7 @@ import gradio as gr
 
 CLASSES = ["Center", "Donut", "Edge-Loc", "Edge-Ring", "Loc", "Near-full", "Random", "Scratch", "none"]
 IMG, NC = 64, 9
+ASSET_DIR = Path(__file__).resolve().parent
 
 
 @keras.saving.register_keras_serializable()
@@ -20,16 +23,19 @@ class PositionEmbedding(L.Layer):
         return x + self.pos
 
 
-model = keras.models.load_model("Hybrid_CNN_Transformer_v2.keras", compile=False)
+model = keras.models.load_model(ASSET_DIR / "Hybrid_CNN_Transformer_v2.keras", compile=False)
 gm = keras.Model(model.inputs, [model.get_layer("last_conv").output, model.output])
 
-d = np.load("test_wafers.npz")
+d = np.load(ASSET_DIR / "test_wafers.npz")
 X_te, y_te = d["X_te"], d["y_te"]          # held-out TEST wafers only (never seen in training)
 onehot = lambda a: np.eye(3, dtype=np.float32)[a]
 
 
 def predict(defect):
-    i = int(np.random.choice(np.where(y_te == CLASSES.index(defect))[0]))
+    candidates = np.flatnonzero(y_te == CLASSES.index(defect))
+    if candidates.size == 0:
+        raise gr.Error(f"No held-out test wafers are available for {defect}.")
+    i = int(np.random.choice(candidates))
     wafer = X_te[i]
     x = tf.convert_to_tensor(onehot(wafer)[None])
     with tf.GradientTape() as tape:
